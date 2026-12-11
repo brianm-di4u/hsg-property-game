@@ -247,3 +247,52 @@ Android the board fits at 863x256 and keeps its old place at all three sizes and
 Back (game untouched, toast shown), closes the Menu without a toast, returns from Help to the table, then lets the next
 Back leave; it is never armed on the title or Help from the title, and is disarmed by returning to the title and by the
 end of the game. New hook: `backGuard(opts)` (DEV-PLAN §3, MECHANICS §11).
+
+## Fix: short-landscape layout (2026-12-11, branch `fix/short-landscape-layout`)
+
+**Problem.** The site's landscape player gives the game a frame about 863x256 CSS px (844x300 on some phones). The wide
+layout's panel is ~420 px tall, so in that frame (all platforms, before the Android fix too) only the turn bar, the
+event slip and the turn buttons were in view: the baron cards started at y 228 and ran 184 px below the frame, and the
+town ledger's header sat at y 428, out of reach. The title's last row (Settings, About) ended at y 289 of 256
+(y 309 of 300). Dialogs were capped at the frame's height and scrolled with their buttons at the end, so the deed's
+Close sat at y 609, the Gazette's OK at y 481, the Volume sheet's Done at y 217-261, and the Menu showed only Resume and
+How to play (Volume, Settings, Resign and Save and quit at y 202-402).
+
+**Change (`src/styles/main.css` only, one block under `@media (min-width: 821px) and (max-height: 340px)`).** The
+query matches only frames at most 340 px tall that use the wide layout, so every other size keeps its layout.
+- The table: 5 px of top and bottom padding instead of 12 (the board grows: 232 → 246 px at 863x256, 276 → 290 px at
+  844x300; a side space is 24.6 px across, was 23.2, and 29.0, was 27.6). The top bar's icon buttons are 40 px (were
+  44) and it shows the phone's Ledger button, which opens the town ledger as a sheet; the panel's ledger is folded
+  into it, as on a phone. The panel puts the turn bar across the top (its status and rent-risk lines share one line
+  when they fit), then two columns: the first-run tips and the turn buttons on the left, the event slip and the baron
+  cards at their phone size (two across, scrolling inside their column if six do not fit) on the right. The turn buttons
+  drop their key hints, as on a touch screen, so the three share one row. In frames at most 280 px tall (863x256) the
+  cards drop their "lots · worth" line so four fit (their label still reads it out). If the text size is raised to
+  125 % or 150 % the panel scrolls rather than hiding anything.
+- The title puts the lid beside its six buttons (on Android the title screen keeps the 32 px side inset).
+- Dialogs use the whole height (6 px margin) and scroll inside; their button row sticks to the bottom, as on a phone
+  (the auction's bid buttons included). The Menu's buttons go two across. Card pictures are 120 px tall, as on a phone.
+
+**Measurements** (flat board, Android off; Android on gives the same heights, 18 px narrower panel).
+
+| | 863x256 before | 863x256 after | 844x300 before | 844x300 after |
+|---|---|---|---|---|
+| board | 232 px, y 12-244 | 246 px, y 5-251 | 276 px, y 12-288 | 290 px, y 5-295 |
+| turn buttons | y 174-218 | y 110-154 | y 174-218 | y 110-154 |
+| baron cards | y 228-412 (cut) | y 142-251, all four in view | y 228-412 (cut) | y 142-295, all four in view |
+| ledger | header at y 428 (out of view) | Ledger button, y 9-49 | header at y 428 | Ledger button, y 9-49 |
+| title last row | y 245-289 (cut) | y 137-181 | y 265-309 (cut) | y 159-203 |
+| deed Close / Gazette OK | y 609 / 481 | stuck at the sheet's foot | below the fold | stuck at the sheet's foot |
+
+At 412x915, 915x412, 1280x800 and 1440x900 the boxes of the top bar, its buttons, the board, the panel, the turn bar,
+the turn buttons, the cards and the ledger are identical before and after (flat board and 3D table, Android off and
+on), and their screenshots are pixel-identical.
+
+**Tests.** New `tests/short-landscape.test.mjs`: short-01 (flat board) and short-02 (3D table, `?gl=3d`) play a turn at
+863x256 and 844x300 with Android off and on (tips showing, roll, buy, auction, end of turn, a rival's turn, and six
+barons): every control fully in view, not covered, no two overlapping, at least 40 px, 32 px clear of the sides on
+Android, the board whole and at least 230 px; the Ledger button shows. short-03 opens the deed, Manage, Trade, Menu,
+Volume, a Gazette and a Town Talk card, the ledger and an auction with a human bidding: the dialog fits, its button row is
+in view without scrolling, and every other control can be scrolled into view and tapped. short-04 checks the title.
+short-05 checks that at 125 % and 150 % text every control can still be reached. short-06 checks that 412x915, 915x412,
+1280x800 and 1440x900 keep their origin/main positions and the wide layout keeps its ledger in the panel.
