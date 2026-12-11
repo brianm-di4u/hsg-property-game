@@ -139,4 +139,4 @@ Mouse/touch on board spaces opens the deed; buttons for all actions. Keyboard: `
 `localStorage['hs-barons-settings-v1']` for settings. A save with an unknown `v` is ignored.
 
 ## 11. `window.__game` hooks
-See `DEV-PLAN.md` §3.
+See `DEV-PLAN.md` §3. The Android Back guard (2026-12) adds `backGuard(opts)` → `{android, armed, onEntry, live, arms, caught}`.
