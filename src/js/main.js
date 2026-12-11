@@ -30,7 +30,7 @@ const G = {
   s: null, scene: 'title', back: null, settings: { sound: true, vol: 0.35, sfx: true, music: true, amb: true, mvol: 0.7, avol: 0.7, motion: 'system', text: 1, theme: 'auto', ai: 'normal', autoEnd: false, haptics: null, felt: 'green', tipsSeen: null, tipsDone: [] },
   career: null, careerLocked: false, gameRes: null, news: [], tipsOn: false, input: 'mouse', coach: { rent: false, month: false, turns: 0, shown: null, key: '', timer: 0 },
   noSave: false, noSaveTold: false, saveLocked: false, queue: [], busy: false, anim: 0, aiTimer: 0, aiPaused: false, hidden: false, stale: false, fast: false, rush: false, waitingOk: false,
-  undo: [], dialog: null, dialogRender: null, nextSeed: null, lastSetup: null, helpTab: 'rules', setup: null, liveBuf: [], logSeen: 0,
+  undo: [], dialog: null, dialogRender: null, dialogClosedAt: -1e9, nextSeed: null, lastSetup: null, helpTab: 'rules', setup: null, liveBuf: [], logSeen: 0,
 };
 window.__G = G;
 
@@ -171,21 +171,25 @@ const narrow = () => matchMedia('(max-width: 820px), (max-aspect-ratio: 1/1)').m
 function layout() {
   if (G.scene !== 'game') return;
   const wrap = $('#boardwrap'), dpr = Math.min(3, window.devicePixelRatio || 1);
+  // the table's side and top padding (wider on Android, where the side edges belong to the Back gesture: see html.android)
+  const pad = getComputedStyle($('#app')), padX = parseFloat(pad.paddingLeft) + parseFloat(pad.paddingRight), padY = parseFloat(pad.paddingTop) + parseFloat(pad.paddingBottom);
   let W, H;
   if (narrow()) {
-    W = Math.min(window.innerWidth - 12, 640);
+    W = Math.min(window.innerWidth - padX, 640);
     const hh = (q) => { const e = $(q); return e ? e.offsetHeight : 0; };
     const panelNeed = Math.max(200, hh('#turnbar') + hh('#event') + hh('#coach') + Math.max(hh('#actions'), 96) + hh('#players') + 18);
     H = Math.max(W, Math.min(W * 1.45, window.innerHeight - hh('#topbar') - panelNeed - 26));
     // the 3D table keeps one height per screen size and game: a new face height means a new texture and slab, so it
     // must not follow the panel as the turn bar's text changes
     // (only once the panel is fully drawn, or the first measure misses the baron cards)
-    if (B.B3.on && G.s && $('#players').children.length === G.s.players.length) { const k = `${window.innerWidth}x${window.innerHeight}:${G.s.players.length}`; if (G.h3d?.k === k) H = G.h3d.H; else G.h3d = { k, H }; }
+    if (B.B3.on && G.s && $('#players').children.length === G.s.players.length) { const k = `${window.innerWidth}x${window.innerHeight}:${padX}:${G.s.players.length}`; if (G.h3d?.k === k) H = G.h3d.H; else G.h3d = { k, H }; }
     wrap.style.height = H + 'px';
   } else {
     wrap.style.height = '';
-    const avail = Math.min(window.innerHeight - 24, window.innerWidth - 28 - 14 - 380);
-    W = H = Math.max(300, avail);
+    const avail = Math.min(window.innerHeight - padY, window.innerWidth - padX - 14 - 380);
+    // at least 300 px, but never taller than the window: a phone on its side in the site player (863x256) had the board
+    // 22 px off the top and the bottom
+    W = H = Math.max(Math.min(300, window.innerHeight - padY), avail);
   }
   if (B.B3.on) {
     // the face texture: phones draw the same tall, phone-sized layout as the 2D board (names sized for a phone),
@@ -226,9 +230,10 @@ const sleep = (ms) => (ms > 0 && !G.fast && !G.skip && !G.rush ? new Promise((r)
 
 // ---------- live region and toasts ----------
 function announce(t) { G.liveBuf.push(t); clearTimeout(announce.t); announce.t = setTimeout(() => { $('#live').textContent = G.liveBuf.slice(-4).join(' '); G.liveBuf = []; }, 60); }
-// During play, news goes to the event slip in the panel (never over the board); elsewhere a floating toast.
-function toast(t, ms = 1600) {
-  if (G.scene === 'game' && !t.startsWith('Switched')) { const ev = $('#event'); ev.textContent = t; ev.classList.add('on'); return; }
+// During play, news goes to the event slip in the panel (never over the board); elsewhere a floating toast. A note about
+// the browser rather than the game (float) floats in play too.
+function toast(t, ms = 1600, float = false) {
+  if (G.scene === 'game' && !float && !t.startsWith('Switched')) { const ev = $('#event'); ev.textContent = t; ev.classList.add('on'); return; }
   const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), G.fast ? 300 : ms); }
 function flushLog() {
   if (!G.s) return;
@@ -274,6 +279,7 @@ function perform(action) {
   const before = byHuman && UNDOABLE[action.type] && (G.s.phase === 'roll' || G.s.phase === 'post') ? JSON.stringify(G.s) : null;
   const r = E.apply(G.s, action);
   if (!r.ok) { sfx('error'); return r; }
+  if (G.s.ended) disarmBackGuard(); // a finished game has nothing left to lose, so Back leaves at once
   if (before) { G.undo.push({ snap: before, what: UNDOABLE[action.type], where: SPACES[action.space].name }); if (G.undo.length > UNDO_DEPTH) G.undo.shift(); } else G.undo = [];
   if (byHuman) { G.rush = false; coachAction(action.type); }
   if (action.type === 'roll' && B.B3.on) viewReset(); // the camera follows the move again
@@ -675,7 +681,7 @@ function closeDialog(force) {
   const was = G.dialog;
   if (was === 'mixer') $('#modal').oninput = null;
   if (was === 'pause') holdAudio('pause', false);
-  G.dialog = null; G.dialogRender = null;
+  G.dialog = null; G.dialogRender = null; G.dialogClosedAt = performance.now();
   const m = $('#modal'); m.hidden = true; m.innerHTML = ''; autoEndNote();
   if (was === 'card' && G.cardDone) { const d = G.cardDone; G.cardDone = null; d(); }
   if (G.onClose) { const f = G.onClose; G.onClose = null; f(); }
@@ -917,6 +923,7 @@ function moodFor(name) {
 }
 function scene(name) {
   G.scene = name;
+  if (!backGuardLive()) disarmBackGuard(); // the title, the results and the menus from the title have nothing to guard
   setMood(...moodFor(name));
   if (name !== 'game') setCrowd(0.2);
   const scr = $('#screen'), app = $('#app');
@@ -1257,7 +1264,7 @@ function onVisibility() {
 // Another tab writing the save while this game is open: stop saving here and offer the way back to the newest save.
 function onStorage(ev) {
   if (ev.key !== SAVE || ev.newValue === null || !G.s || G.scene !== 'game' || G.stale) return;
-  G.stale = true; clearTimeout(G.aiTimer); G.aiTimer = 0;
+  G.stale = true; clearTimeout(G.aiTimer); G.aiTimer = 0; disarmBackGuard();
   openDialog(`<h2 id="dlg-title">Saved game changed</h2><p>Another tab saved over this game, so this tab has stopped playing to keep that save safe. Return to the title and press Continue to pick up the newest save.</p>
     <div class="btns"><button class="btn primary" data-stale>Return to title</button></div>`, { name: 'stale', closable: false });
   $('#modal').querySelector('[data-stale]').addEventListener('click', () => { G.stale = false; closeDialog(true); G.back = null; scene('title'); });
@@ -1465,6 +1472,49 @@ function fallback2D(why) {
   layout();
 }
 
+// ---------- Android Back guard (2026-12-10) ----------
+// Android's Back (a swipe in from either side edge, or the Back key) leaves the page, and on a tab's first page it closes
+// the tab, so a stray swipe would drop a game in progress. While a game is on the table it keeps one extra history entry:
+// the first Back lands on it, closes an open dialog (or goes back to the table from Help or Settings opened from it) or
+// says how to leave, and the next Back leaves as usual. The entry is pushed from a press (Chrome skips entries pushed
+// without one) and never put back on its own, so the guard costs at most one extra Back. Inside the site player the entry
+// belongs to the game's frame, which shares the tab's history.
+const IS_ANDROID = /Android/i.test(navigator.userAgent || '');
+const BG = { android: IS_ANDROID, armed: false, skip: 0, arms: 0, caught: 0 };
+const BACK_NOTE = 'Go back again to leave the game.';
+const onGuardEntry = () => { try { return !!(history.state && history.state.hsgGuard); } catch (e) { return false; } };
+const backGuardLive = () => BG.android && !!G.s && !G.s.ended && !G.stale && (G.scene === 'game' || (G.back === 'game' && (G.scene === 'help' || G.scene === 'settings')));
+function armBackGuard() {
+  if (BG.armed || !backGuardLive()) return;
+  try { history.pushState({ hsgGuard: 1 }, ''); BG.armed = true; BG.arms++; } catch (e) { /* history locked (sandboxed frame) */ }
+}
+function disarmBackGuard() {
+  if (!BG.armed) return;
+  BG.armed = false;
+  // step off the entry, so the next Back leaves at once instead of landing on a guard that no longer guards anything
+  if (onGuardEntry()) { BG.skip++; try { history.back(); } catch (e) { BG.skip--; } }
+}
+function onPopState() {
+  const was = BG.armed;
+  BG.armed = onGuardEntry();
+  if (BG.skip) { BG.skip--; return; }
+  if (!was || BG.armed) return;
+  BG.caught++;
+  hidePeek(); G.peeked = false; // a finger held on a space is let go
+  if (G.dialog && G.dialogClosable) { closeDialog(); return; } // Back closes a dialog first, as everywhere on Android
+  // Android hands the swipe's first touch to the page before it takes the swipe as Back; on a dialog's backdrop or its
+  // Close button that touch has already closed the dialog, which is all the player meant
+  if (performance.now() - G.dialogClosedAt < 700) return;
+  if (!backGuardLive()) return;
+  if (G.scene !== 'game') { scene('game'); return; } // Help or Settings opened from the table: back to the table, as Escape does
+  saveGame(); // saved after every move already; once more costs nothing
+  // a turn-based table has no clock to stop: it just says how to leave (floating, as an open auction or debt sheet covers the event slip)
+  toast(BACK_NOTE, 2600, true); announce(BACK_NOTE);
+}
+for (const ev of ['pointerup', 'click', 'keydown']) document.addEventListener(ev, () => { if (BG.android && !BG.armed) setTimeout(armBackGuard, 0); }, { passive: true, capture: true }); // after the press's own handler, so Continue or Start arms the game it opens
+window.addEventListener('popstate', onPopState);
+window.addEventListener('pageshow', () => { BG.armed = onGuardEntry(); BG.skip = 0; });
+
 // ---------- hooks ----------
 function gameState() {
   return { scene: G.scene, dialog: G.dialog, game: G.s ? JSON.parse(JSON.stringify(G.s)) : null, settings: { ...G.settings }, busy: G.busy, rush: G.rush, waitingOk: G.waitingOk, actor: G.s ? E.actor(G.s) : -1, legal: G.s ? E.legal(G.s) : [], sounds: audio.played.slice(-10), audioErrors: audio.errors, audioError: audio.lastError, board: { W: R.view.W, H: R.view.H, dice: [R.view.dice.a, R.view.dice.b], mode: B.B3.on ? '3d' : '2d' } };
@@ -1472,6 +1522,13 @@ function gameState() {
 window.__game = {
   seed(n) { G.nextSeed = n | 0; if (G.s) { G.s.rng = (n >>> 0) || 1; } return true; },
   getState: gameState,
+  // Android Back guard (see armBackGuard). {android: true|false} turns the Android behaviour (the guard and the html.android
+  // edge insets) on or off for tests; {arm: true} arms it now if a game is live.
+  backGuard(o) {
+    if (o && typeof o.android === 'boolean') { BG.android = o.android; document.documentElement.classList.toggle('android', o.android); if (!o.android) disarmBackGuard(); G.h3d = null; layout(); }
+    if (o && o.arm) armBackGuard();
+    return { android: BG.android, armed: BG.armed, onEntry: onGuardEntry(), live: backGuardLive(), arms: BG.arms, caught: BG.caught };
+  },
   career() { return JSON.parse(JSON.stringify({ career: G.career, locked: G.careerLocked, res: G.gameRes, felt: R.view.feltC ? R.view.feltC[0] : null })); },
   tips() { const el = $('#coach'); return { on: coachActive(), shown: !el.hidden, text: el.hidden ? '' : (el.querySelector('.coach-text')?.textContent || ''), tip: G.coach.shown, seen: G.settings.tipsSeen, done: G.settings.tipsDone.slice() }; },
   audioList,
@@ -1522,6 +1579,7 @@ window.__game = {
 
 // ---------- boot ----------
 function boot() {
+  document.documentElement.classList.toggle('android', IS_ANDROID); // keeps taps out of the Back-gesture edge strips (CSS --edge-guard)
   R.setCanvas($('#board'));
   $('#board').tabIndex = 0; $('#board').addEventListener('click', onBoardPointer); wirePeek();
   G.noSave = !store.works();

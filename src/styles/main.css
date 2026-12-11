@@ -582,3 +582,19 @@ table.t.results .bn .fine { overflow-wrap: normal; }
 .histchart > svg { display: block; width: 100%; height: auto; max-height: 250px; }
 .lgnrow { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; font-size: .85em; }
 .lgn { display: inline-flex; align-items: center; gap: 5px; }
+
+/* ---------- Android: keep taps out of the Back-gesture strips (2026-12-10) ---------- */
+/* Android reads a touch that starts in the outer ~24 dp of either side edge and moves inward as Back (a CSS px is a dp
+   there), so a sloppy tap on a button or a board space near the edge could leave the game. On Android (html.android, set
+   from the user agent) the table, its buttons and the dialogs' buttons keep 32 px clear of both sides; the wood still
+   reaches the edge. iOS and desktop keep their layout. layout() reads #app's padding, so the board shrinks to fit. */
+html.android { --edge-guard: 32px; }
+html.android #app { padding-left: max(14px, var(--edge-guard)); padding-right: max(14px, var(--edge-guard)); }
+@media (max-width: 820px), (max-aspect-ratio: 1/1) {
+  /* the phone's bottom sheet spans the screen: its content and its sticky button row move in, the coloured deed head and
+     its picture still reach the sheet's edges. The newspaper and the postcard are cards with centred buttons: unchanged. */
+  html.android #modal .dlg:not(:has(> .news, > .postcard)) { padding-left: max(18px, var(--edge-guard)); padding-right: max(18px, var(--edge-guard)); }
+  html.android #modal .dlg .deedhead { margin-left: calc(-1 * max(18px, var(--edge-guard))); margin-right: calc(-1 * max(18px, var(--edge-guard))); padding-left: max(18px, var(--edge-guard)); padding-right: max(18px, var(--edge-guard)); }
+  html.android #modal .dlg .deedart { width: calc(100% + 2 * max(18px, var(--edge-guard))); margin-left: calc(-1 * max(18px, var(--edge-guard))); margin-right: calc(-1 * max(18px, var(--edge-guard))); }
+  html.android #modal .dlg:not(:has(> .news, > .postcard)) .btns:not(.plain) { margin-left: calc(-1 * max(18px, var(--edge-guard))); margin-right: calc(-1 * max(18px, var(--edge-guard))); padding-left: max(18px, var(--edge-guard)); padding-right: max(18px, var(--edge-guard)); }
+}

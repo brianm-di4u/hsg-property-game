@@ -206,3 +206,44 @@ The title box-lid paintings (wide and tall) were repainted. The new source PNGs 
 with the usual tools. Older descriptions of these paintings in VISUAL-REPORT.md refer to the previous art.
 
 `npm test`: 93/93 passed.
+
+## Fix: Android Back gesture could leave the game (2026-12-10, branch `fix/android-edge-back`)
+
+**Cause.** Android gesture navigation reads a touch that starts in the outer ~24 dp of either side edge and moves inward
+as Back (a CSS px is a dp in Android Chrome). Back leaves the page, and when the game is the tab's first page it closes
+the tab, which looks like the browser quitting. The same fault was reproduced on an Android 16 emulator with Spa City
+Solitaire. Measured here with Chromium emulating Android at 412x915 and 915x412: Menu and Sound sat 12 px from the side
+edges, Roll and Trade 6 px, and the board's spaces 6 px (portrait) and 14 px (landscape), so a sloppy tap on any of them
+could leave the game. iPhones have no side-edge Back gesture.
+
+**What changed (`src/styles/main.css`, `src/js/main.js`).**
+- **Edge insets, Android only.** `html.android` is set from the user agent at boot. Under it `--edge-guard: 32px` and the
+  table (`#app`) has 32 px of side padding, so the wood still reaches the edge but every button and the board start
+  32 px in. `layout()` now reads `#app`'s padding instead of hard-coding 12/28 px, so the board shrinks to fit (portrait
+  400 → 348 px wide). The phone's bottom-sheet dialogs pad their content and sticky button row by 32 px (Close, Propose
+  and Done were 20 px from the right edge, now 34 px); the deed's coloured head and picture still span the sheet. The
+  newspaper and postcard cards are unchanged (their buttons are centred). Before → after on Android: Menu 12 → 38 px,
+  Sound 12 → 38 px (portrait) and 20 → 38 px (landscape), Roll and Trade 6 → 32 px, board 6 → 32 px (portrait) and
+  14 → 32 px (landscape). iOS and desktop keep their layout to the pixel.
+- **Board fits the site player's landscape frame, all platforms.** At 863x256 the wide layout's 300 px minimum board ran
+  22 px off the top and the bottom. The minimum is now capped at the window height less the padding, so the board is
+  232 px and fully on screen. Windows taller than 324 px are unchanged.
+- **Back guard, Android only, while a game is on the table.** The first press (pointerup, click or key) on a live table
+  pushes one history entry. A Back then lands on it: an open dialog that can be closed is closed (as Escape does); Help
+  or Settings opened from the table go back to the table; otherwise the game saves and a floating toast says
+  "Go back again to leave the game." (floating, because an open auction or debt sheet covers the event slip). The game is
+  turn-based, so nothing needs pausing. If a dialog closed less than 700 ms before (Android hands the swipe's first touch
+  to the page, which can close a dialog from its backdrop or Close button), the Back is absorbed quietly. The entry is
+  never put back by itself, so the next Back leaves as usual and the next press re-arms. The title screen, screens opened
+  from the title, the end of the game and the results never arm; reaching them steps off an armed entry. Inside the site
+  player the entry belongs to the game's frame, which shares the tab's history.
+- **Canvas context loss.** Not in this fix's scope for this game and not changed. The 3D table already falls back to the
+  flat board on `webglcontextlost`; the flat board's cached static layer has no 2D `contextlost` handling (not tested here).
+
+**Tests.** New `tests/android-edge.test.mjs` (android-01..04): with the Android class on, every control on the title and
+in play at 412x915, 915x412 and 863x256 keeps 32 px from both sides (wide controls 12 px), the board keeps ≥ 24 px, and the
+phone's deed, Manage, Trade and Menu sheets keep their buttons 32 px in with the deed head still full width; without
+Android the board fits at 863x256 and keeps its old place at all three sizes and on desktop; the Back guard catches one
+Back (game untouched, toast shown), closes the Menu without a toast, returns from Help to the table, then lets the next
+Back leave; it is never armed on the title or Help from the title, and is disarmed by returning to the title and by the
+end of the game. New hook: `backGuard(opts)` (DEV-PLAN §3, MECHANICS §11).

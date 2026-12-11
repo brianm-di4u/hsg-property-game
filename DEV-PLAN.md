@@ -39,6 +39,7 @@
 | `act('close')` | closes the top dialog |
 | `act('card', deck, id)` | forces the next card from a deck (tests only) |
 | `act('fast', on)` | AI and animation delays to 0 (presentation only; rules unchanged) |
+| `backGuard(opts)` | (2026-12 Android fix) the Android Back guard `{android, armed, onEntry, live, arms, caught}`; `opts.android` turns the Android behaviour (the guard and the `html.android` edge insets) on or off, `opts.arm` arms it now if a game is live |
 | `act('aiPause', on)` | stops or resumes AI pacing so tests can step AIs with `act('ai')` |
 | `act('summary')`, `act('cursor', i)`, `act('tradeSet', {...})` | state summary; move the board cursor; fill the open trade dialog |
 
@@ -126,6 +127,7 @@ Screenshots are named `NN-name` and taken at both viewports unless noted.
 | `act('close')` | closes the top dialog |
 | `act('card', deck, id)` | forces the next card from a deck (tests only) |
 | `act('fast', on)` | AI and animation delays to 0 (screens tests) |
+| `backGuard(opts)` | (2026-12 Android fix) the Android Back guard `{android, armed, onEntry, live, arms, caught}`; `opts.android` turns the Android behaviour (the guard and the `html.android` edge insets) on or off, `opts.arm` arms it now if a game is live |
 
 ## 4. Test matrix
 Screenshots are named `NN-name` and taken at both viewports unless noted.
