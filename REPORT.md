@@ -296,3 +296,7 @@ Volume, a Gazette and a Town Talk card, the ledger and an auction with a human b
 in view without scrolling, and every other control can be scrolled into view and tapped. short-04 checks the title.
 short-05 checks that at 125 % and 150 % text every control can still be reached. short-06 checks that 412x915, 915x412,
 1280x800 and 1440x900 keep their origin/main positions and the wide layout keeps its ledger in the panel.
+
+## Mobile landscape player, 2026-12-11
+
+Landscape frames up to 820 px wide and 520 px tall put the board on the left and turn controls on the right. The renderer measures its actual grid cell. Roll, Manage and Trade precede optional details. The town ledger opens from the toolbar.
