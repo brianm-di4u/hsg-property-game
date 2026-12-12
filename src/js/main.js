@@ -167,7 +167,7 @@ function onCoachClick(ev) {
 }
 
 // ---------- layout and drawing ----------
-const narrow = () => matchMedia('(max-width: 820px), (max-aspect-ratio: 1/1)').matches;
+const narrow = () => matchMedia('(max-width: 820px) and (min-height: 521px), (max-aspect-ratio: 1/1)').matches;
 function layout() {
   if (G.scene !== 'game') return;
   const wrap = $('#boardwrap'), dpr = Math.min(3, window.devicePixelRatio || 1);
@@ -189,7 +189,9 @@ function layout() {
     const avail = Math.min(window.innerHeight - padY, window.innerWidth - padX - 14 - 380);
     // at least 300 px, but never taller than the window: a phone on its side in the site player (863x256) had the board
     // 22 px off the top and the bottom
-    W = H = Math.max(Math.min(300, window.innerHeight - padY), avail);
+    W = H = matchMedia('(max-width: 820px) and (max-height: 520px)').matches
+      ? Math.min(wrap.clientWidth, wrap.clientHeight)
+      : Math.max(Math.min(300, window.innerHeight - padY), avail);
   }
   if (B.B3.on) {
     // the face texture: phones draw the same tall, phone-sized layout as the 2D board (names sized for a phone),

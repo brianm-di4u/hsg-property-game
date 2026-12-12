@@ -132,6 +132,24 @@ async function wholeTurn(t, mode) {
 
 export const tests = [
   {
+    name: 'rail-01 the landscape player keeps the whole board and turn buttons beside one another',
+    viewports: ['mobile'],
+    async run(t) {
+      await t.game('backGuard', { android: true });
+      await start(t, { coach: true });
+      for (const [w, h] of [[783, 304], [587, 275], [720, 360]]) {
+        await sizeTo(t, w, h);
+        const fits = await t.page.evaluate(() => {
+          const rect = sel => document.querySelector(sel).getBoundingClientRect();
+          const board = rect('#boardwrap'), actions = rect('#actions');
+          return board.height > 180 && board.width > 180 && board.right <= actions.left &&
+            actions.height >= 44 && actions.bottom <= innerHeight && actions.right <= innerWidth - 31;
+        });
+        t.expect(fits, w + 'px: the board and actions fit together');
+      }
+    },
+  },
+  {
     name: 'short-01 a whole turn fits a short landscape frame (flat board)',
     viewports: ['desktop'],
     async run(t) {
